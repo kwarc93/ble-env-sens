@@ -62,6 +62,18 @@ static lps22hb_ctx_t lps22hb_ctx = {0};
 
 //-----------------------------------------------------------------------------
 
+static void gpio_cfg_default(uint32_t pin_number)
+{
+    // Replaces original nrf_gpio_cfg_default() with a change to pull configuration which makes sensors draw less power.
+    nrf_gpio_cfg(
+        pin_number,
+        NRF_GPIO_PIN_DIR_INPUT,
+        NRF_GPIO_PIN_INPUT_DISCONNECT,
+        NRF_GPIO_PIN_PULLDOWN,
+        NRF_GPIO_PIN_S0S1,
+        NRF_GPIO_PIN_NOSENSE);
+}
+
 static bool is_data_ready_from_all_sensors(void)
 {
     return (hts221_ctx.raw_temp != INT16_MIN && hts221_ctx.raw_hum != INT16_MIN
@@ -239,13 +251,13 @@ static void lps22hb_drdy_cb(ret_code_t result, lps22hb_data_t * p_raw_data)
 
 env_sens_stat_t env_sensors_init(void)
 {
-    /* Config & enable pull-up resistors on TWI */
-    nrf_gpio_cfg_output(ENV_SENS_PUP_PIN);
-    nrf_gpio_pin_set(ENV_SENS_PUP_PIN);
-
     /* Config & enable power to sensors (high drive) */
     nrf_gpio_cfg(ENV_SENS_PWR_PIN, NRF_GPIO_PIN_DIR_OUTPUT, NRF_GPIO_PIN_INPUT_DISCONNECT, NRF_GPIO_PIN_NOPULL, NRF_GPIO_PIN_D0H1, NRF_GPIO_PIN_NOSENSE);
     nrf_gpio_pin_set(ENV_SENS_PWR_PIN);
+
+    /* Config & enable pull-up resistors on TWI */
+    nrf_gpio_cfg_output(ENV_SENS_PUP_PIN);
+    nrf_gpio_pin_set(ENV_SENS_PUP_PIN);
 
     nrf_delay_ms(10);
 
@@ -284,14 +296,14 @@ env_sens_stat_t env_sensors_deinit(void)
 {
     nrf_twi_mngr_uninit(&twi_mngr);
 
-    nrf_gpio_cfg_default(ENV_SENS_TWI_SCL_PIN);
-    nrf_gpio_cfg_default(ENV_SENS_TWI_SDA_PIN);
-
-    /* Disable power to sensors */
-    nrf_gpio_cfg_default(ENV_SENS_PWR_PIN);
+    gpio_cfg_default(ENV_SENS_TWI_SCL_PIN);
+    gpio_cfg_default(ENV_SENS_TWI_SDA_PIN);
 
     /* Disable pull-up resistors on TWI */
-    nrf_gpio_cfg_default(ENV_SENS_PUP_PIN);
+    gpio_cfg_default(ENV_SENS_PUP_PIN);
+
+    /* Disable power to sensors */
+    gpio_cfg_default(ENV_SENS_PWR_PIN);
 
     return ENV_SENS_OK;
 }
