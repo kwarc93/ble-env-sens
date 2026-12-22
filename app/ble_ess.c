@@ -42,6 +42,79 @@ static void on_disconnect(ble_ess_t * p_ess, ble_evt_t const * p_ble_evt)
 {
     UNUSED_PARAMETER(p_ble_evt);
     p_ess->conn_handle = BLE_CONN_HANDLE_INVALID;
+    p_ess->temperature_notif_enabled = false;
+    p_ess->humidity_notif_enabled = false;
+    p_ess->pressure_notif_enabled = false;
+}
+
+static ret_code_t cccd_notification_state_get(uint16_t conn_handle, uint16_t cccd_handle, bool * p_enabled)
+{
+    uint8_t cccd_value[BLE_CCCD_VALUE_LEN];
+    ble_gatts_value_t value =
+    {
+        .len     = sizeof(cccd_value),
+        .offset  = 0,
+        .p_value = cccd_value,
+    };
+
+    ret_code_t err_code = sd_ble_gatts_value_get(conn_handle, cccd_handle, &value);
+    if (err_code != NRF_SUCCESS)
+    {
+        return err_code;
+    }
+
+    if (value.len != BLE_CCCD_VALUE_LEN)
+    {
+        return NRF_ERROR_DATA_SIZE;
+    }
+
+    *p_enabled = ble_srv_is_notification_enabled(cccd_value);
+    return NRF_SUCCESS;
+}
+
+uint32_t ble_ess_cccd_state_restore(ble_ess_t * p_ess, uint16_t conn_handle)
+{
+    if (p_ess == NULL)
+    {
+        return NRF_ERROR_NULL;
+    }
+
+    ret_code_t err_code;
+
+    if (p_ess->feature & BLE_ESS_FEATURE_TEMPERATURE_BIT)
+    {
+        err_code = cccd_notification_state_get(conn_handle,
+                                               p_ess->temperature_handles.cccd_handle,
+                                               &p_ess->temperature_notif_enabled);
+        if (err_code != NRF_SUCCESS)
+        {
+            return err_code;
+        }
+    }
+
+    if (p_ess->feature & BLE_ESS_FEATURE_HUMIDITY_BIT)
+    {
+        err_code = cccd_notification_state_get(conn_handle,
+                                               p_ess->humidity_handles.cccd_handle,
+                                               &p_ess->humidity_notif_enabled);
+        if (err_code != NRF_SUCCESS)
+        {
+            return err_code;
+        }
+    }
+
+    if (p_ess->feature & BLE_ESS_FEATURE_PRESSURE_BIT)
+    {
+        err_code = cccd_notification_state_get(conn_handle,
+                                               p_ess->pressure_handles.cccd_handle,
+                                               &p_ess->pressure_notif_enabled);
+        if (err_code != NRF_SUCCESS)
+        {
+            return err_code;
+        }
+    }
+
+    return NRF_SUCCESS;
 }
 
 
@@ -194,8 +267,8 @@ uint32_t ble_ess_init(ble_ess_t * p_ess, const ble_ess_init_t * p_ess_init)
         add_char_params.p_init_value        = init_value_encoded;
         add_char_params.char_props.read     = 1;
         add_char_params.char_props.notify   = 1;
-        add_char_params.read_access         = SEC_OPEN;
-        add_char_params.cccd_write_access   = SEC_OPEN;
+        add_char_params.read_access         = SEC_MITM;
+        add_char_params.cccd_write_access   = SEC_MITM;
 
         err_code = characteristic_add(p_ess->service_handle, &add_char_params, &p_ess->temperature_handles);
         if (err_code != NRF_SUCCESS)
@@ -227,8 +300,8 @@ uint32_t ble_ess_init(ble_ess_t * p_ess, const ble_ess_init_t * p_ess_init)
         add_char_params.p_init_value        = init_value_encoded;
         add_char_params.char_props.read     = 1;
         add_char_params.char_props.notify   = 1;
-        add_char_params.read_access         = SEC_OPEN;
-        add_char_params.cccd_write_access   = SEC_OPEN;
+        add_char_params.read_access         = SEC_MITM;
+        add_char_params.cccd_write_access   = SEC_MITM;
 
         err_code = characteristic_add(p_ess->service_handle, &add_char_params, &p_ess->humidity_handles);
         if (err_code != NRF_SUCCESS)
@@ -248,8 +321,8 @@ uint32_t ble_ess_init(ble_ess_t * p_ess, const ble_ess_init_t * p_ess_init)
         add_char_params.p_init_value        = init_value_encoded;
         add_char_params.char_props.read     = 1;
         add_char_params.char_props.notify   = 1;
-        add_char_params.read_access         = SEC_OPEN;
-        add_char_params.cccd_write_access   = SEC_OPEN;
+        add_char_params.read_access         = SEC_MITM;
+        add_char_params.cccd_write_access   = SEC_MITM;
 
         err_code = characteristic_add(p_ess->service_handle, &add_char_params, &p_ess->pressure_handles);
         if (err_code != NRF_SUCCESS)
