@@ -2,8 +2,13 @@ PROJECT_NAME     := ble_thermo_higro_abx00031
 TARGETS          := nrf52840_xxaa
 OUTPUT_DIRECTORY := build
 
+# Enter root of GNU ARM toolchain
+override GNU_INSTALL_ROOT := C:/Users/kamil/Documents/Mikrokontrolery/Toolchains/gcc-10.3/bin/
+override GNU_VERSION := 10.3.1
+override GNU_PREFIX := arm-none-eabi
+
 # Enter root of NRF5 SDK (v17.1.0)
-SDK_ROOT := /home/kwarc/Dokumenty/Mikrokontrolery/NRF52/nRF5-SDK-17.1.0
+SDK_ROOT := C:/Users/kamil/Documents/Mikrokontrolery/NRF52/nRF5_SDK_17.1.1_8173c8a
 PROJ_DIR := .
 
 $(OUTPUT_DIRECTORY)/nrf52840_xxaa.out: \
@@ -262,6 +267,10 @@ CFLAGS += -mfloat-abi=hard -mfpu=fpv4-sp-d16
 # keep every function in a separate section, this allows linker to discard unused ones
 CFLAGS += -ffunction-sections -fdata-sections -fno-strict-aliasing
 CFLAGS += -fno-builtin -fshort-enums
+
+ifneq ($(strip $(PASS_KEY)),)
+CFLAGS += -DPASS_KEY=$(PASS_KEY)
+endif
 
 # C++ flags common to all targets
 CXXFLAGS += $(OPT)

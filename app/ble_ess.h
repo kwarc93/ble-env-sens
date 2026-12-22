@@ -109,6 +109,16 @@ typedef struct ble_ess_s ble_ess_t;
 uint32_t ble_ess_init(ble_ess_t * p_ess, const ble_ess_init_t * p_ess_init);
 
 /**
+ * @brief Restore notification state from the connection's cached CCCD values.
+ *
+ * @param[in,out] p_ess        ESS instance.
+ * @param[in]     conn_handle  Connection whose system attributes were restored.
+ *
+ * @return NRF_SUCCESS on success, otherwise an error code.
+ */
+uint32_t ble_ess_cccd_state_restore(ble_ess_t * p_ess, uint16_t conn_handle);
+
+/**
  * @brief Function for handling the Application's BLE Stack events.
  *
  * @details Handles all events from the BLE stack of interest to the ESS.

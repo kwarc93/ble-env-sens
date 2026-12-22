@@ -88,7 +88,9 @@
 #define APP_ADV_INTERVAL                MSEC_TO_UNITS(1000, UNIT_0_625_MS)      /**< The advertising interval. */
 
 #define APP_USE_BSP                     0                                       /**< Use Board Support Package (enables LED's, Buttons, etc.) */
-#define APP_ADV_DURATION                0                                       /**< The advertising duration (180 seconds) in units of 10 milliseconds. */
+#define APP_ADV_DURATION                0                                       /**< No advertising timeout; the application controls pairing-window policy. */
+#define APP_PAIRING_WINDOW_DURATION     APP_TIMER_TICKS(30000)                  /**< Allow new pairing for 30 seconds after boot. */
+#define APP_MAX_BONDED_PEERS            4
 #define APP_BLE_OBSERVER_PRIO           3                                       /**< Application's BLE observer priority. You shouldn't need to modify this value. */
 #define APP_BLE_CONN_CFG_TAG            1                                       /**< A tag identifying the SoftDevice BLE configuration. */
 
@@ -102,13 +104,23 @@
 #define MAX_CONN_PARAMS_UPDATE_COUNT    3                                       /**< Number of attempts before giving up the connection parameter negotiation. */
 
 #define SEC_PARAM_BOND                  1                                       /**< Perform bonding. */
-#define SEC_PARAM_MITM                  0                                       /**< Man In The Middle protection not required. */
+#define SEC_PARAM_MITM                  1                                       /**< Require authenticated pairing using the fixed passkey. */
 #define SEC_PARAM_LESC                  0                                       /**< LE Secure Connections not enabled. */
 #define SEC_PARAM_KEYPRESS              0                                       /**< Keypress notifications not enabled. */
-#define SEC_PARAM_IO_CAPABILITIES       BLE_GAP_IO_CAPS_NONE                    /**< No I/O capabilities. */
+#define SEC_PARAM_IO_CAPABILITIES       BLE_GAP_IO_CAPS_DISPLAY_ONLY             /**< The phone enters the fixed passkey. */
 #define SEC_PARAM_OOB                   0                                       /**< Out Of Band data not available. */
-#define SEC_PARAM_MIN_KEY_SIZE          7                                       /**< Minimum encryption key size. */
+#define SEC_PARAM_MIN_KEY_SIZE          16                                      /**< Require the maximum BLE encryption key size. */
 #define SEC_PARAM_MAX_KEY_SIZE          16                                      /**< Maximum encryption key size. */
+
+#ifndef PASS_KEY
+#error "PASS_KEY must be supplied as exactly six decimal digits"
+#endif
+
+#define APP_STRINGIFY_INNER(value) #value
+#define APP_STRINGIFY(value)       APP_STRINGIFY_INNER(value)
+
+typedef char app_pass_key_length_check[
+    (sizeof(APP_STRINGIFY(PASS_KEY)) == BLE_GAP_PASSKEY_LEN + 1) ? 1 : -1];
 
 #define ADC_REF_VOLTAGE_IN_MILLIVOLTS   600                                     /**< Reference voltage (in milli volts) used by ADC while doing conversion. */
 #define ADC_PRE_SCALING_COMPENSATION    6                                       /**< The ADC is configured to use VDD with 1/3 prescaling as input. And hence the result of conversion is to be multiplied by 3 to get the actual value of the battery voltage.*/
@@ -136,9 +148,12 @@ BLE_BAS_DEF(m_bas);                                                             
 
 APP_TIMER_DEF(env_sensors_timer);                                               /**< Sensors timer. */
 APP_TIMER_DEF(battery_timer);                                                   /**< Battery timer. */
+APP_TIMER_DEF(pairing_window_timer);                                            /**< Pairing enrollment window timer. */
 
 static uint16_t m_conn_handle = BLE_CONN_HANDLE_INVALID;                        /**< Handle of the current connection. */
+static uint8_t m_bond_passkey[BLE_GAP_PASSKEY_LEN];
 
+static volatile bool m_pairing_window_open = true;
 static volatile bool client_connected = false;
 static volatile bool env_sensors_trigger = false;
 
@@ -156,6 +171,7 @@ static ble_uuid_t m_adv_uuids[] =                                               
 
 
 static void advertising_start(bool erase_bonds);
+static void pairing_window_timeout(void * p_context);
 
 
 /**
@@ -183,6 +199,8 @@ void assert_nrf_callback(uint16_t line_num, const uint8_t * p_file_name)
  */
 static void pm_evt_handler(pm_evt_t const * p_evt)
 {
+    ret_code_t err_code;
+
     pm_handler_on_pm_evt(p_evt);
     pm_handler_disconnect_on_sec_failure(p_evt);
     pm_handler_flash_clean(p_evt);
@@ -192,6 +210,26 @@ static void pm_evt_handler(pm_evt_t const * p_evt)
         case PM_EVT_PEERS_DELETE_SUCCEEDED:
             advertising_start(false);
             break;
+
+        case PM_EVT_LOCAL_DB_CACHE_APPLIED:
+            err_code = ble_ess_cccd_state_restore(&m_ess, p_evt->conn_handle);
+            APP_ERROR_CHECK(err_code);
+            break;
+
+        case PM_EVT_CONN_SEC_PARAMS_REQ:
+            if (!m_pairing_window_open || (p_evt->peer_id == PM_PEER_ID_INVALID && pm_peer_count() >= APP_MAX_BONDED_PEERS))
+            {
+                NRF_LOG_INFO("Rejecting pairing outside the window or at peer capacity.");
+                err_code = pm_conn_sec_params_reply(p_evt->conn_handle, NULL, p_evt->params.conn_sec_params_req.p_context);
+                APP_ERROR_CHECK(err_code);
+            }
+            break;
+
+        case PM_EVT_CONN_SEC_CONFIG_REQ:
+        {
+            pm_conn_sec_config_t sec_config = { .allow_repairing = m_pairing_window_open };
+            pm_conn_sec_config_reply(p_evt->conn_handle, &sec_config);
+        } break;
 
         default:
             break;
@@ -287,6 +325,8 @@ static void timers_init(void)
     APP_ERROR_CHECK(err_code);
     err_code = app_timer_create(&env_sensors_timer, APP_TIMER_MODE_REPEATED, env_sensors_timer_cb);
     APP_ERROR_CHECK(err_code);
+    err_code = app_timer_create(&pairing_window_timer, APP_TIMER_MODE_SINGLE_SHOT, pairing_window_timeout);
+    APP_ERROR_CHECK(err_code);
 }
 
 
@@ -301,6 +341,7 @@ static void gap_params_init(void)
     ret_code_t              err_code;
     ble_gap_conn_params_t   gap_conn_params;
     ble_gap_conn_sec_mode_t sec_mode;
+    ble_opt_t               ble_opt = {0};
 
     BLE_GAP_CONN_SEC_MODE_SET_OPEN(&sec_mode);
 
@@ -318,6 +359,20 @@ static void gap_params_init(void)
     gap_conn_params.conn_sup_timeout  = CONN_SUP_TIMEOUT;
 
     err_code = sd_ble_gap_ppcp_set(&gap_conn_params);
+    APP_ERROR_CHECK(err_code);
+
+    for (uint32_t i = 0; i < BLE_GAP_PASSKEY_LEN; ++i)
+    {
+        uint8_t digit = APP_STRINGIFY(PASS_KEY)[i];
+        if (digit < '0' || digit > '9')
+        {
+            APP_ERROR_CHECK(NRF_ERROR_INVALID_PARAM);
+        }
+        m_bond_passkey[i] = digit;
+    }
+
+    ble_opt.gap_opt.passkey.p_passkey = m_bond_passkey;
+    err_code = sd_ble_opt_set(BLE_GAP_OPT_PASSKEY, &ble_opt);
     APP_ERROR_CHECK(err_code);
 }
 
@@ -389,9 +444,9 @@ static void services_init(void)
     ble_bas_init_t bas_init;
     memset(&bas_init, 0, sizeof(bas_init));
 
-    bas_init.bl_rd_sec = SEC_OPEN;
-    bas_init.bl_cccd_wr_sec = SEC_OPEN;
-    bas_init.bl_report_rd_sec = SEC_OPEN;
+    bas_init.bl_rd_sec = SEC_MITM;
+    bas_init.bl_cccd_wr_sec = SEC_MITM;
+    bas_init.bl_report_rd_sec = SEC_MITM;
 
     bas_init.evt_handler = NULL;
     bas_init.support_notification = true;
@@ -549,8 +604,46 @@ static void on_adv_evt(ble_adv_evt_t ble_adv_evt)
             sleep_mode_enter();
             break;
 
+        case BLE_ADV_EVT_WHITELIST_REQUEST:
+        {
+            ble_gap_addr_t whitelist_addrs[APP_MAX_BONDED_PEERS];
+            ble_gap_irk_t whitelist_irks[APP_MAX_BONDED_PEERS];
+            uint32_t addr_count = APP_MAX_BONDED_PEERS;
+            uint32_t irk_count = APP_MAX_BONDED_PEERS;
+
+            ret_code_t err_code = pm_whitelist_get(whitelist_addrs, &addr_count, whitelist_irks, &irk_count);
+            APP_ERROR_CHECK(err_code);
+
+            err_code = ble_advertising_whitelist_reply(&m_advertising, whitelist_addrs, addr_count, whitelist_irks, irk_count);
+            APP_ERROR_CHECK(err_code);
+        } break;
+
         default:
             break;
+    }
+}
+
+static void pairing_window_timeout(void * p_context)
+{
+    m_pairing_window_open = false;
+    NRF_LOG_INFO("Pairing window closed.");
+
+    ble_adv_modes_config_t adv_modes_config = m_advertising.adv_modes_config;
+    adv_modes_config.ble_adv_whitelist_enabled = true;
+    adv_modes_config.ble_adv_on_disconnect_disabled = true;
+    ble_advertising_modes_config_set(&m_advertising, &adv_modes_config);
+
+    if (m_conn_handle == BLE_CONN_HANDLE_INVALID)
+    {
+        ret_code_t err_code = sd_ble_gap_adv_stop(m_advertising.adv_handle);
+        if (err_code == NRF_SUCCESS)
+        {
+            advertising_start(false);
+        }
+        else if (err_code != NRF_ERROR_INVALID_STATE)
+        {
+            APP_ERROR_CHECK(err_code);
+        }
     }
 }
 
@@ -570,6 +663,11 @@ static void ble_evt_handler(ble_evt_t const * p_ble_evt, void * p_context)
         case BLE_GAP_EVT_DISCONNECTED:
             NRF_LOG_INFO("Disconnected.");
             client_connected = false;
+            m_conn_handle = BLE_CONN_HANDLE_INVALID;
+            if (m_pairing_window_open || pm_peer_count() > 0)
+            {
+                advertising_start(false);
+            }
             // LED indication will be changed when advertising starts.
             break;
 
@@ -610,13 +708,6 @@ static void ble_evt_handler(ble_evt_t const * p_ble_evt, void * p_context)
             NRF_LOG_DEBUG("GATT Server Timeout.");
             err_code = sd_ble_gap_disconnect(p_ble_evt->evt.gatts_evt.conn_handle,
                                              BLE_HCI_REMOTE_USER_TERMINATED_CONNECTION);
-            APP_ERROR_CHECK(err_code);
-            break;
-
-        case BLE_GATTS_EVT_SYS_ATTR_MISSING:
-            // No system attributes have been stored.
-            NRF_LOG_DEBUG("GATT Server Attribute missing.");
-            err_code = sd_ble_gatts_sys_attr_set(m_conn_handle, NULL, 0, 0);
             APP_ERROR_CHECK(err_code);
             break;
 
@@ -721,6 +812,7 @@ static void advertising_init(void)
     init.config.ble_adv_fast_enabled  = true;
     init.config.ble_adv_fast_interval = APP_ADV_INTERVAL;
     init.config.ble_adv_fast_timeout  = APP_ADV_DURATION;
+    init.config.ble_adv_on_disconnect_disabled = true;
 
     init.evt_handler = on_adv_evt;
 
@@ -835,7 +927,7 @@ static void advertising_start(bool erase_bonds)
         delete_bonds();
         // Advertising is started by PM_EVT_PEERS_DELETED_SUCEEDED event
     }
-    else
+    else if (m_pairing_window_open || pm_peer_count() > 0)
     {
         ret_code_t err_code = ble_advertising_start(&m_advertising, BLE_ADV_MODE_FAST);
 
@@ -864,7 +956,7 @@ static void env_sensors_drdy_cb(const env_sens_data_t *data)
  */
 int main(void)
 {
-    bool erase_bonds = true;
+    bool erase_bonds = false;
 
     // Initialize.
     log_init();
@@ -887,6 +979,8 @@ int main(void)
     // Start execution.
     NRF_LOG_INFO("Application started.");
     application_timers_start();
+    ret_code_t err_code = app_timer_start(pairing_window_timer, APP_PAIRING_WINDOW_DURATION, NULL);
+    APP_ERROR_CHECK(err_code);
     advertising_start(erase_bonds);
 
     bool client_was_connected = client_connected;
