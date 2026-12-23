@@ -18,13 +18,14 @@
 //-----------------------------------------------------------------------------
 /* definitions */
 
-#define ENV_SENS_PWR_PIN                NRF_GPIO_PIN_MAP(0,22)
-#define ENV_SENS_PUP_PIN                NRF_GPIO_PIN_MAP(1,0)
-#define ENV_SENS_TWI_SCL_PIN            NRF_GPIO_PIN_MAP(0,15)
-#define ENV_SENS_TWI_SDA_PIN            NRF_GPIO_PIN_MAP(0,14)
+#define ENV_SENS_PWR_PIN                        NRF_GPIO_PIN_MAP(0,22)
+#define ENV_SENS_PUP_PIN                        NRF_GPIO_PIN_MAP(1,0)
+#define ENV_SENS_TWI_SCL_PIN                    NRF_GPIO_PIN_MAP(0,15)
+#define ENV_SENS_TWI_SDA_PIN                    NRF_GPIO_PIN_MAP(0,14)
 
-#define ENV_SENS_TWI_INSTANCE_ID        0
-#define ENV_SENS_USE_LPS22BH_TEMP       1
+#define ENV_SENS_TWI_INSTANCE_ID                0
+#define ENV_SENS_USE_LPS22BH_TEMP               1
+#define ENV_SENS_USE_HTS221_CUSTOM_RH_CAL       1
 
 //-----------------------------------------------------------------------------
 /* private */
@@ -139,6 +140,12 @@ static void hts221_hum_data_cb(ret_code_t result, int16_t * p_data)
     if (result == NRF_SUCCESS)
     {
         /* Data is ready - process it */
+#if ENV_SENS_USE_HTS221_CUSTOM_RH_CAL
+        hts221_sensor.calib_info.H0_T0_OUT = 7489;
+        hts221_sensor.calib_info.H1_T0_OUT = -19961;
+        hts221_sensor.calib_info.H0_rH_x2 = 28;
+        hts221_sensor.calib_info.H1_rH_x2 = 150;
+#endif
         int16_t hum = *(int16_t*)p_data;
         env_sens_data.humidity = hts221_hum_process(&hts221_sensor, hum) / 2.0f;
 
