@@ -98,7 +98,7 @@ static void hts221_reg_cb(ret_code_t result, void * p_register_data)
     if (result == NRF_SUCCESS)
     {
         uint8_t status_reg = *(uint8_t*)p_register_data;
-        if (status_reg & 0b11)
+        if ((status_reg & 0b11) == 0b11)
         {
             /* Data is ready - read it */
             hts221_hum_read(&hts221_sensor, hts221_hum_data_cb, &hts221_ctx.raw_hum);
@@ -209,7 +209,7 @@ static void lps22hb_reg_cb(ret_code_t result, void * p_register_data)
     if (result == NRF_SUCCESS)
     {
         uint8_t status_reg = *(uint8_t*)p_register_data;
-        if (status_reg & 0b11)
+        if ((status_reg & 0b11) == 0b11)
         {
             /* Data is ready - read it */
             lps22hb_data_read(&lps22hb_sensor, lps22hb_drdy_cb, &lps22hb_ctx.raw_data, 1);
