@@ -8,6 +8,8 @@
 #ifndef APP_ENV_SENSORS_H_
 #define APP_ENV_SENSORS_H_
 
+#include <stdint.h>
+
 typedef enum
 {
     ENV_SENS_OK = 0,
@@ -20,6 +22,7 @@ typedef struct
     float temperature;
     float humidity;
     float pressure;
+    uint16_t co2;
 } env_sens_data_t;
 
 typedef void (*env_sens_drdy_cb_t)(const env_sens_data_t *data);

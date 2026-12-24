@@ -36,6 +36,7 @@ NRF_SDH_BLE_OBSERVER(_name ## _obs,             \
 #define BLE_ESS_FEATURE_TEMPERATURE_BIT          (0x01 << 0)     /**< Temperature Data Supported bit. */
 #define BLE_ESS_FEATURE_HUMIDITY_BIT             (0x01 << 1)     /**< Humidity Data Supported bit. */
 #define BLE_ESS_FEATURE_PRESSURE_BIT             (0x01 << 2)     /**< Pressure Data Supported bit. */
+#define BLE_ESS_FEATURE_CO2_BIT                  (0x01 << 3)     /**< Carbon dioxide concentration supported bit. */
 
 
 /** @brief ESS event type. */
@@ -70,9 +71,11 @@ typedef struct ble_ess_meas_s
     bool        is_temperature_data_present;                /**< True if Temperature is present in the measurement. */
     bool        is_humidity_data_present;                   /**< True if Humidity is present in the measurement. */
     bool        is_pressure_data_present;                   /**< True if Pressure is present in the measurement. */
+    bool        is_co2_data_present;                        /**< True if CO2 is present in the measurement. */
     int16_t     temperature;                                /**< Temperature in Celsius. */
     uint16_t    humidity;                                   /**< Humidity in %. */
     uint32_t    pressure;                                   /**< Pressure in hPa. */
+    uint16_t    co2;                                         /**< CO2 concentration in ppm. */
 } ble_ess_meas_t;
 
 /**
@@ -86,11 +89,13 @@ struct ble_ess_s
     ble_gatts_char_handles_t     temperature_handles;       /**< Handles related to the ESS temperature characteristic. */
     ble_gatts_char_handles_t     humidity_handles;          /**< Handles related to the ESS humidity characteristic. */
     ble_gatts_char_handles_t     pressure_handles;          /**< Handles related to the ESS pressure characteristic. */
+    ble_gatts_char_handles_t     co2_handles;               /**< Handles related to the ESS CO2 characteristic. */
     uint16_t                     conn_handle;               /**< Handle of the current connection (as provided by the BLE stack, is BLE_CONN_HANDLE_INVALID if not in a connection). */
     uint16_t                     feature;                   /**< Bit mask of features available on sensor. */
     bool temperature_notif_enabled;                         /**< Notifications enabled flag */
     bool humidity_notif_enabled;                            /**< Notifications enabled flag */
     bool pressure_notif_enabled;                            /**< Notifications enabled flag */
+    bool co2_notif_enabled;                                 /**< Notifications enabled flag */
 };
 
 // Forward declaration of the ble_ess_t type.

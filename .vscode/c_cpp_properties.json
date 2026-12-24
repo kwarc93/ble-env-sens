@@ -1,0 +1,38 @@
+{
+  "configurations": [
+    {
+      "name": "nRF52840",
+      "includePath": [
+        "${workspaceFolder}/**",
+        "C:/Users/kamil/Documents/Mikrokontrolery/NRF52/nRF5_SDK_17.1.1_8173c8a/**"
+      ],
+      "browse": {
+        "path": [
+          "${workspaceFolder}",
+          "C:/Users/kamil/Documents/Mikrokontrolery/NRF52/nRF5_SDK_17.1.1_8173c8a"
+        ],
+        "limitSymbolsToIncludedHeaders": false
+      },
+      "defines": [
+        "APP_TIMER_V2",
+        "APP_TIMER_V2_RTC1_ENABLED",
+        "BOARD_PCA10059",
+        "CONFIG_GPIO_AS_PINRESET",
+        "NRF52840_XXAA",
+        "NRF_SD_BLE_API_VERSION=7",
+        "S140",
+        "SOFTDEVICE_PRESENT"
+      ],
+      "compilerPath": "C:/Users/kamil/Documents/Mikrokontrolery/Toolchains/gcc-10.3/bin/arm-none-eabi-gcc.exe",
+      "compilerArgs": [
+        "-mcpu=cortex-m4",
+        "-mthumb",
+        "-mfloat-abi=hard",
+        "-mfpu=fpv4-sp-d16"
+      ],
+      "intelliSenseMode": "gcc-arm",
+      "cStandard": "c11"
+    }
+  ],
+  "version": 4
+}

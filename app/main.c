@@ -481,6 +481,7 @@ static void services_init(void)
     ess_init.feature |= BLE_ESS_FEATURE_TEMPERATURE_BIT;
     ess_init.feature |= BLE_ESS_FEATURE_HUMIDITY_BIT;
     ess_init.feature |= BLE_ESS_FEATURE_PRESSURE_BIT;
+    ess_init.feature |= BLE_ESS_FEATURE_CO2_BIT;
 
     err_code = ble_ess_init(&m_ess, &ess_init);
     APP_ERROR_CHECK(err_code);
@@ -940,6 +941,7 @@ static void env_sensors_drdy_cb(const env_sens_data_t *data)
     NRF_LOG_RAW_INFO("<info> app: Temperature: " NRF_LOG_FLOAT_MARKER "°C\n", NRF_LOG_FLOAT(data->temperature));
     NRF_LOG_RAW_INFO("<info> app: Humidity: " NRF_LOG_FLOAT_MARKER "%%\n", NRF_LOG_FLOAT(data->humidity));
     NRF_LOG_RAW_INFO("<info> app: Pressure: " NRF_LOG_FLOAT_MARKER "hPa\n", NRF_LOG_FLOAT(data->pressure));
+    NRF_LOG_INFO("CO2: %u ppm", (unsigned)data->co2);
 
     ble_ess_meas_t ess_meas = {0};
     ess_meas.is_temperature_data_present = true;
@@ -948,6 +950,8 @@ static void env_sensors_drdy_cb(const env_sens_data_t *data)
     ess_meas.humidity = lroundf(data->humidity * 100.0f);
     ess_meas.is_pressure_data_present = true;
     ess_meas.pressure = lroundf(data->pressure * 1000.0f);
+    ess_meas.is_co2_data_present = true;
+    ess_meas.co2 = data->co2;
 
     ble_ess_measurement_update(&m_ess, &ess_meas, m_conn_handle);
 }
@@ -994,7 +998,7 @@ int main(void)
 
             if (client_connected)
             {
-                env_sensors_init();
+                APP_ERROR_CHECK(env_sensors_init() == ENV_SENS_OK ? NRF_SUCCESS : NRF_ERROR_INTERNAL);
                 env_sensors_trigger = true;
 
                 ret_code_t err_code;
@@ -1007,14 +1011,17 @@ int main(void)
                 err_code = app_timer_stop(env_sensors_timer);
                 APP_ERROR_CHECK(err_code);
 
-                env_sensors_deinit();
+                APP_ERROR_CHECK(env_sensors_deinit() == ENV_SENS_OK ? NRF_SUCCESS : NRF_ERROR_INTERNAL);
             }
         }
 
         if (client_connected && env_sensors_trigger)
         {
             env_sensors_trigger = false;
-            env_sensors_trigger_measurement(env_sensors_drdy_cb);
+            if (env_sensors_trigger_measurement(env_sensors_drdy_cb) != ENV_SENS_OK)
+            {
+                NRF_LOG_WARNING("Environment measurement could not be started.");
+            }
         }
 
         idle_state_handle();

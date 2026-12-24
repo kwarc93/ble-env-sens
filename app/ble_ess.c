@@ -45,6 +45,7 @@ static void on_disconnect(ble_ess_t * p_ess, ble_evt_t const * p_ble_evt)
     p_ess->temperature_notif_enabled = false;
     p_ess->humidity_notif_enabled = false;
     p_ess->pressure_notif_enabled = false;
+    p_ess->co2_notif_enabled = false;
 }
 
 static ret_code_t cccd_notification_state_get(uint16_t conn_handle, uint16_t cccd_handle, bool * p_enabled)
@@ -114,6 +115,17 @@ uint32_t ble_ess_cccd_state_restore(ble_ess_t * p_ess, uint16_t conn_handle)
         }
     }
 
+    if (p_ess->feature & BLE_ESS_FEATURE_CO2_BIT)
+    {
+        err_code = cccd_notification_state_get(conn_handle,
+                                               p_ess->co2_handles.cccd_handle,
+                                               &p_ess->co2_notif_enabled);
+        if (err_code != NRF_SUCCESS)
+        {
+            return err_code;
+        }
+    }
+
     return NRF_SUCCESS;
 }
 
@@ -143,6 +155,9 @@ static void on_cccd_write(ble_ess_t * p_ess, ble_gatts_evt_write_t const * p_evt
             if (p_evt_write->handle == p_ess->pressure_handles.cccd_handle)
                 p_ess->pressure_notif_enabled = notif_enabled;
 
+            if (p_evt_write->handle == p_ess->co2_handles.cccd_handle)
+                p_ess->co2_notif_enabled = notif_enabled;
+
             evt.evt_type = notif_enabled ? BLE_ESS_EVT_NOTIF_ENABLED : BLE_ESS_EVT_NOTIF_DISABLED;
 
             p_ess->evt_handler(p_ess, &evt);
@@ -163,7 +178,8 @@ static void on_write(ble_ess_t * p_ess, ble_evt_t const * p_ble_evt)
 
     if (p_evt_write->handle == p_ess->temperature_handles.cccd_handle ||
         p_evt_write->handle == p_ess->humidity_handles.cccd_handle ||
-        p_evt_write->handle == p_ess->pressure_handles.cccd_handle)
+        p_evt_write->handle == p_ess->pressure_handles.cccd_handle ||
+        p_evt_write->handle == p_ess->co2_handles.cccd_handle)
     {
         on_cccd_write(p_ess, p_evt_write);
     }
@@ -278,15 +294,6 @@ uint32_t ble_ess_init(ble_ess_t * p_ess, const ble_ess_init_t * p_ess_init)
 
         // TODO: Add temperature measurement descriptor
         memset(&add_descr_params, 0, sizeof(add_descr_params));
-
-//        add_descr_params.uuid = 0x290C;
-//        add_descr_params.read_access = SEC_OPEN;
-//
-//        err_code = descriptor_add(p_ess->temperature_handles.value_handle, &add_descr_params, &p_ess->temperature_handles.sccd_handle);
-//        if (err_code != NRF_SUCCESS)
-//        {
-//            return err_code;
-//        }
     }
 
     if (p_ess->feature & BLE_ESS_FEATURE_HUMIDITY_BIT)
@@ -325,6 +332,38 @@ uint32_t ble_ess_init(ble_ess_t * p_ess, const ble_ess_init_t * p_ess_init)
         add_char_params.cccd_write_access   = SEC_MITM;
 
         err_code = characteristic_add(p_ess->service_handle, &add_char_params, &p_ess->pressure_handles);
+        if (err_code != NRF_SUCCESS)
+        {
+            return err_code;
+        }
+    }
+
+    if (p_ess->feature & BLE_ESS_FEATURE_CO2_BIT)
+    {
+        ble_gatts_char_pf_t co2_presentation_format =
+        {
+            .format     = BLE_GATT_CPF_FORMAT_UINT16,
+            .exponent   = 0,
+            .unit       = 0x27C4,  // Parts per million (ppm)
+            .name_space = BLE_GATT_CPF_NAMESPACE_BTSIG,
+            .desc       = BLE_GATT_CPF_NAMESPACE_DESCRIPTION_UNKNOWN,
+        };
+
+        memset(&add_char_params, 0, sizeof(add_char_params));
+
+        add_char_params.uuid                = 0x2B8C;
+        add_char_params.init_len            = uint16_encode(initial_meas.co2, init_value_encoded);
+        add_char_params.max_len             = sizeof(initial_meas.co2);
+        add_char_params.p_init_value        = init_value_encoded;
+        add_char_params.char_props.read     = 1;
+        add_char_params.char_props.notify   = 1;
+        add_char_params.read_access         = SEC_MITM;
+        add_char_params.cccd_write_access   = SEC_MITM;
+        add_char_params.p_presentation_format = &co2_presentation_format;
+
+        err_code = characteristic_add(p_ess->service_handle,
+                                      &add_char_params,
+                                      &p_ess->co2_handles);
         if (err_code != NRF_SUCCESS)
         {
             return err_code;
@@ -430,6 +469,25 @@ uint32_t ble_ess_measurement_update(ble_ess_t * p_ess, ble_ess_meas_t * p_measur
         if (conn_handle != BLE_CONN_HANDLE_INVALID && p_ess->pressure_notif_enabled)
         {
             err_code = notify(conn_handle, p_ess->pressure_handles.value_handle, encoded_meas, len);
+            if (err_code != NRF_SUCCESS)
+            {
+                return err_code;
+            }
+        }
+    }
+
+    if ((p_ess->feature & BLE_ESS_FEATURE_CO2_BIT) && p_measurement->is_co2_data_present)
+    {
+        len = uint16_encode(p_measurement->co2, encoded_meas);
+        err_code = update(BLE_CONN_HANDLE_INVALID, p_ess->co2_handles.value_handle, encoded_meas, len);
+        if (err_code != NRF_SUCCESS)
+        {
+            return err_code;
+        }
+
+        if (conn_handle != BLE_CONN_HANDLE_INVALID && p_ess->co2_notif_enabled)
+        {
+            err_code = notify(conn_handle, p_ess->co2_handles.value_handle, encoded_meas, len);
             if (err_code != NRF_SUCCESS)
             {
                 return err_code;
