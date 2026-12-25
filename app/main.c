@@ -998,20 +998,27 @@ int main(void)
 
             if (client_connected)
             {
-                APP_ERROR_CHECK(env_sensors_init() == ENV_SENS_OK ? NRF_SUCCESS : NRF_ERROR_INTERNAL);
-                env_sensors_trigger = true;
+                env_sensors_trigger = env_sensors_init() == ENV_SENS_OK;
+                if (env_sensors_trigger)
+                {
+                    ret_code_t err_code = app_timer_start(env_sensors_timer, APP_TIMER_TICKS(5000), NULL);
+                    APP_ERROR_CHECK(err_code);
+                }
+                else
+                {
+                    NRF_LOG_WARNING("Environment sensors could not be initialized.");
+                }
 
-                ret_code_t err_code;
-                err_code = app_timer_start(env_sensors_timer, APP_TIMER_TICKS(5000), NULL);
-                APP_ERROR_CHECK(err_code);
             }
             else
             {
-                ret_code_t err_code;
-                err_code = app_timer_stop(env_sensors_timer);
+                ret_code_t err_code = app_timer_stop(env_sensors_timer);
                 APP_ERROR_CHECK(err_code);
 
-                APP_ERROR_CHECK(env_sensors_deinit() == ENV_SENS_OK ? NRF_SUCCESS : NRF_ERROR_INTERNAL);
+                if (env_sensors_deinit() != ENV_SENS_OK)
+                {
+                    NRF_LOG_WARNING("Environment sensors could not be deinitialized.");
+                }
             }
         }
 
@@ -1020,7 +1027,7 @@ int main(void)
             env_sensors_trigger = false;
             if (env_sensors_trigger_measurement(env_sensors_drdy_cb) != ENV_SENS_OK)
             {
-                NRF_LOG_WARNING("Environment measurement could not be started.");
+                NRF_LOG_WARNING("Environment sensors could not be triggered.");
             }
         }
 

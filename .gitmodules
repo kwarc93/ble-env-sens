@@ -1,0 +1,3 @@
+[submodule "lib/scd4x"]
+	path = lib/scd4x
+	url = https://github.com/Sensirion/embedded-i2c-scd4x.git

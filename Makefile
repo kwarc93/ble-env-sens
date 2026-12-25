@@ -7,7 +7,7 @@ override GNU_INSTALL_ROOT := C:/Users/kamil/Documents/Mikrokontrolery/Toolchains
 override GNU_VERSION := 10.3.1
 override GNU_PREFIX := arm-none-eabi
 
-# Enter root of NRF5 SDK (v17.1.0)
+# Enter root of NRF5 SDK
 SDK_ROOT := C:/Users/kamil/Documents/Mikrokontrolery/NRF52/nRF5_SDK_17.1.1_8173c8a
 PROJ_DIR := .
 
@@ -16,10 +16,6 @@ $(OUTPUT_DIRECTORY)/nrf52840_xxaa.out: \
 
 # Source files common to all targets
 SRC_FILES += \
-  $(PROJ_DIR)/app/main.c \
-  $(PROJ_DIR)/app/env_sensors.c \
-  $(PROJ_DIR)/app/scd4x.c \
-  $(PROJ_DIR)/app/ble_ess.c \
   $(SDK_ROOT)/modules/nrfx/mdk/gcc_startup_nrf52840.S \
   $(SDK_ROOT)/components/libraries/log/src/nrf_log_backend_rtt.c \
   $(SDK_ROOT)/components/libraries/log/src/nrf_log_backend_serial.c \
@@ -104,10 +100,16 @@ SRC_FILES += \
   $(SDK_ROOT)/components/libraries/twi_mngr/nrf_twi_mngr.c \
   $(SDK_ROOT)/components/libraries/queue/nrf_queue.c \
 
+SRC_FILES += $(PROJ_DIR)/app/main.c
+SRC_FILES += $(PROJ_DIR)/app/env_sensors.c
+SRC_FILES += $(PROJ_DIR)/app/ble_ess.c
+SRC_FILES += $(PROJ_DIR)/app/sensirion_i2c_hal_nrf5.c
+SRC_FILES += $(PROJ_DIR)/lib/scd4x/scd4x_i2c.c
+SRC_FILES += $(PROJ_DIR)/lib/scd4x/sensirion_common.c
+SRC_FILES += $(PROJ_DIR)/lib/scd4x/sensirion_i2c.c
+
 # Include folders common to all targets
 INC_FOLDERS += \
-  $(PROJ_DIR)/app \
-  $(PROJ_DIR)/config \
   $(SDK_ROOT)/components/nfc/ndef/generic/message \
   $(SDK_ROOT)/components/nfc/t2t_lib \
   $(SDK_ROOT)/components/nfc/t4t_parser/hl_detection_procedure \
@@ -241,6 +243,10 @@ INC_FOLDERS += \
   $(SDK_ROOT)/components/libraries/twi_mngr \
   $(SDK_ROOT)/components/libraries/twi_sensor \
   $(SDK_ROOT)/components/libraries/queue \
+
+INC_FOLDERS += $(PROJ_DIR)/app
+INC_FOLDERS += $(PROJ_DIR)/config
+INC_FOLDERS += $(PROJ_DIR)/lib/scd4x
 
 # Libraries common to all targets
 LIB_FILES += \
