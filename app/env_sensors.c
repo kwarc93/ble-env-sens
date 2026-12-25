@@ -240,7 +240,7 @@ static ret_code_t scd4x_wait_for_completion(ret_code_t schedule_result)
 
 static ret_code_t scd4x_wake_and_start(void)
 {
-    uint16_t serial_number[3];
+    scd4x_sensor_variant_t sensor_variant;
     ret_code_t result;
 
     scd4x_ctx.sync_done = false;
@@ -253,11 +253,15 @@ static ret_code_t scd4x_wake_and_start(void)
 
     scd4x_ctx.sync_done = false;
     result = scd4x_wait_for_completion(
-        scd4x_get_serial_number(&scd4x_sensor, serial_number, 3,
-                                scd4x_lifecycle_cb, NULL));
+        scd4x_get_sensor_variant(&scd4x_sensor, &sensor_variant,
+                                 scd4x_lifecycle_cb, NULL));
     if (result != NRF_SUCCESS)
     {
         return result;
+    }
+    if (sensor_variant != SCD4X_SENSOR_VARIANT_SCD41)
+    {
+        return NRF_ERROR_INVALID_DATA;
     }
 
     scd4x_ctx.sync_done = false;
