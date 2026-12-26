@@ -362,6 +362,8 @@ void env_sensors_init(void)
     sensirion_i2c_hal_init();
     scd4x_init(SCD41_I2C_ADDR_62);
 
+    sensirion_i2c_hal_sleep_usec(30 * 1000);
+    (void)scd4x_wake_up();
     (void)scd4x_stop_periodic_measurement();
     (void)scd4x_power_down();
     sensirion_i2c_hal_free();
