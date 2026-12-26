@@ -282,17 +282,22 @@ static ret_code_t scd4x_wake_and_start(void)
     scd4x_init(SCD41_I2C_ADDR_62);
 
     (void)scd4x_wake_up();
-    if (scd4x_get_sensor_variant(&sensor_variant) == NO_ERROR)
+    if (scd4x_get_sensor_variant(&sensor_variant) != NO_ERROR)
     {
-        if (sensor_variant != SCD4X_SENSOR_VARIANT_SCD41)
-        {
-            result = NRF_ERROR_INVALID_DATA;
-        }
-        else if (scd4x_start_periodic_measurement() == NO_ERROR)
-        {
-            scd4x_ctx.ready = true;
-            result = NRF_SUCCESS;
-        }
+        result = NRF_ERROR_INTERNAL;
+    }
+    else if (sensor_variant != SCD4X_SENSOR_VARIANT_SCD41)
+    {
+        result = NRF_ERROR_INVALID_DATA;
+    }
+    else if (scd4x_set_automatic_self_calibration_enabled(0) != NO_ERROR)
+    {
+        result = NRF_ERROR_INTERNAL;
+    }
+    else if (scd4x_start_periodic_measurement() == NO_ERROR)
+    {
+        scd4x_ctx.ready = true;
+        result = NRF_SUCCESS;
     }
 
     if (result != NRF_SUCCESS)
@@ -340,7 +345,17 @@ static void scd4x_measurement_read(void)
 //-----------------------------------------------------------------------------
 /* public */
 
-env_sens_stat_t env_sensors_init(void)
+void env_sensors_init(void)
+{
+    sensirion_i2c_hal_init();
+    scd4x_init(SCD41_I2C_ADDR_62);
+
+    (void)scd4x_stop_periodic_measurement();
+    (void)scd4x_power_down();
+    sensirion_i2c_hal_free();
+}
+
+env_sens_stat_t env_sensors_enable(void)
 {
     hts221_clear_ctx();
     lps22hb_clear_ctx();
@@ -385,7 +400,7 @@ env_sens_stat_t env_sensors_init(void)
     return (result == NRF_SUCCESS) ? ENV_SENS_OK : ENV_SENS_ERROR;
 }
 
-env_sens_stat_t env_sensors_deinit(void)
+env_sens_stat_t env_sensors_disable(void)
 {
     ret_code_t result = scd4x_stop_and_power_down();
 

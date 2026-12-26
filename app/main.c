@@ -976,6 +976,7 @@ int main(void)
     services_init();
     conn_params_init();
     peer_manager_init();
+    env_sensors_init();
 
     // Enable DC/DC converter
     APP_ERROR_CHECK(sd_power_dcdc_mode_set(NRF_POWER_DCDC_ENABLE));
@@ -998,7 +999,7 @@ int main(void)
 
             if (client_connected)
             {
-                env_sensors_trigger = env_sensors_init() == ENV_SENS_OK;
+                env_sensors_trigger = env_sensors_enable() == ENV_SENS_OK;
                 if (env_sensors_trigger)
                 {
                     ret_code_t err_code = app_timer_start(env_sensors_timer, APP_TIMER_TICKS(5000), NULL);
@@ -1006,18 +1007,17 @@ int main(void)
                 }
                 else
                 {
-                    NRF_LOG_WARNING("Environment sensors could not be initialized.");
+                    NRF_LOG_WARNING("Environment sensors enable issue.");
                 }
-
             }
             else
             {
                 ret_code_t err_code = app_timer_stop(env_sensors_timer);
                 APP_ERROR_CHECK(err_code);
 
-                if (env_sensors_deinit() != ENV_SENS_OK)
+                if (env_sensors_disable() != ENV_SENS_OK)
                 {
-                    NRF_LOG_WARNING("Environment sensors could not be deinitialized.");
+                    NRF_LOG_WARNING("Environment sensors disable issue.");
                 }
             }
         }
@@ -1027,7 +1027,7 @@ int main(void)
             env_sensors_trigger = false;
             if (env_sensors_trigger_measurement(env_sensors_drdy_cb) != ENV_SENS_OK)
             {
-                NRF_LOG_WARNING("Environment sensors could not be triggered.");
+                NRF_LOG_WARNING("Environment sensors trigger measurement issue.");
             }
         }
 
