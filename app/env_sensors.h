@@ -19,18 +19,18 @@ typedef enum
 
 typedef struct
 {
-    float temperature;
-    float humidity;
-    float pressure;
-    uint16_t co2;
+    float temperature;  /* [degC] */
+    float humidity;     /* [%RH] */
+    float pressure;     /* [hPa] */
+    uint16_t co2;       /* [ppm] */
 } env_sens_data_t;
 
 typedef void (*env_sens_drdy_cb_t)(const env_sens_data_t *data);
 
-env_sens_stat_t env_sensors_init(void);
+void env_sensors_init(void);
 env_sens_stat_t env_sensors_enable(void);
 env_sens_stat_t env_sensors_disable(void);
 env_sens_stat_t env_sensors_trigger_measurement(env_sens_drdy_cb_t drdy_cb);
-env_sens_stat_t env_sensors_get_data(env_sens_data_t *data);
+const env_sens_data_t *env_sensors_get_data(void);
 
 #endif /* APP_ENV_SENSORS_H_ */

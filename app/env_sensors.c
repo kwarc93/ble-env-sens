@@ -29,6 +29,9 @@
 #define ENV_SENS_TWI_INSTANCE_ID                0
 #define ENV_SENS_USE_LPS22BH_TEMP               1
 #define ENV_SENS_USE_HTS221_CUSTOM_RH_CAL       1
+#define ENV_SENS_USE_SCD4X_PRESSURE_COMP        1
+#define ENV_SENS_SCD4X_PRESSURE_COMP_MIN_HPA    700U
+#define ENV_SENS_SCD4X_PRESSURE_COMP_MAX_HPA    1200U
 
 //-----------------------------------------------------------------------------
 /* private */
@@ -330,6 +333,15 @@ static void scd4x_measurement_read(void)
     int32_t temperature_m_deg_c;
     int32_t humidity_m_percent_rh;
 
+#if ENV_SENS_USE_SCD4X_PRESSURE_COMP
+    if (env_sens_data.pressure > 0.0f)
+    {
+        static const float min_pressure_hpa = ENV_SENS_SCD4X_PRESSURE_COMP_MIN_HPA;
+        static const float max_pressure_hpa = ENV_SENS_SCD4X_PRESSURE_COMP_MAX_HPA;
+        float pressure_hpa = MIN(MAX(env_sens_data.pressure, min_pressure_hpa), max_pressure_hpa);
+        (void)scd4x_set_ambient_pressure_raw((uint16_t)(pressure_hpa + 0.5f));
+    }
+#endif
     if (scd4x_get_data_ready_status(&data_ready) != NO_ERROR || !data_ready)
     {
         return;
@@ -438,11 +450,7 @@ env_sens_stat_t env_sensors_trigger_measurement(env_sens_drdy_cb_t drdy_cb)
     return ENV_SENS_OK;
 }
 
-env_sens_stat_t env_sensors_get_data(env_sens_data_t *data)
+const env_sens_data_t *env_sensors_get_data(void)
 {
-    if (data == NULL)
-        return ENV_SENS_ERROR;
-
-    *data = env_sens_data;
-    return ENV_SENS_OK;
+    return &env_sens_data;
 }
